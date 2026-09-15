@@ -1,6 +1,12 @@
-/* vim: set ts=8 sw=8 tw=0 noet : */
-
-/* Copyright 2022-2023 NXP */
+/*
+ * Copyright 2022-2023,2026 NXP
+ * All rights reserved.
+ *
+ * SPDX-License-Identifier: BSD-3-Clause
+ */
+/*
+ * g2d_dpu_warp_dewarp_test.c
+ */
 
 #include <cairo.h>
 #include <errno.h>
@@ -447,19 +453,19 @@ int main(int argc, char **argv)
 
 	/* parameters for calibration settings required by DD_PNT WarpCoordinateMode */
 	if (mode == 2) {
-		ctx.coord.arb_start_x = 0x1fb58f;
-		ctx.coord.arb_start_y = 0x1fd5ec;
-		ctx.coord.arb_delta_xx = 0x22;
-		ctx.coord.arb_delta_xy = 0xf6;
-		ctx.coord.arb_delta_yx = 0xf6;
-		ctx.coord.arb_delta_yy = 0x2e;
+		ctx.coord.arb_start_x = WARP_ARB_START_X_1920_1080;
+		ctx.coord.arb_start_y = WARP_ARB_START_Y_1920_1080;
+		ctx.coord.arb_delta_xx = WARP_ARB_DELTA_XX_1920_1080;
+		ctx.coord.arb_delta_xy = WARP_ARB_DELTA_XY_1920_1080;
+		ctx.coord.arb_delta_yx = WARP_ARB_DELTA_YX_1920_1080;
+		ctx.coord.arb_delta_yy = WARP_ARB_DELTA_YY_1920_1080;
 	} else if (mode == 3) {
-		ctx.coord.arb_start_x = 0x1f6b12;
-		ctx.coord.arb_start_y = 0x1fac07;
-		ctx.coord.arb_delta_xx = 0x22;
-		ctx.coord.arb_delta_xy = 0xf6;
-		ctx.coord.arb_delta_yx = 0xf6;
-		ctx.coord.arb_delta_yy = 0x2e;
+		ctx.coord.arb_start_x = WARP_ARB_START_X_3840_2160;
+		ctx.coord.arb_start_y = WARP_ARB_START_Y_3840_2160;
+		ctx.coord.arb_delta_xx = WARP_ARB_DELTA_XX_3840_2160;
+		ctx.coord.arb_delta_xy = WARP_ARB_DELTA_XY_3840_2160;
+		ctx.coord.arb_delta_yx = WARP_ARB_DELTA_YX_3840_2160;
+		ctx.coord.arb_delta_yy = WARP_ARB_DELTA_YY_3840_2160;
 	}
 
 	gettimeofday(&tv1, NULL);
@@ -492,19 +498,19 @@ int main(int argc, char **argv)
 	       coord_buffer_size);
 
 	if (mode == 2) {
-		ctx.coord.arb_start_x = 0x286c;
-		ctx.coord.arb_start_y = 0x16a6;
-		ctx.coord.arb_delta_xx = 0x0e;
-		ctx.coord.arb_delta_xy = 0xfc;
-		ctx.coord.arb_delta_yx = 0xfc;
-		ctx.coord.arb_delta_yy = 0x14;
+		ctx.coord.arb_start_x = DEWARP_ARB_START_X_1920_1080;
+		ctx.coord.arb_start_y = DEWARP_ARB_START_Y_1920_1080;
+		ctx.coord.arb_delta_xx = DEWARP_ARB_DELTA_XX_1920_1080;
+		ctx.coord.arb_delta_xy = DEWARP_ARB_DELTA_XY_1920_1080;
+		ctx.coord.arb_delta_yx = DEWARP_ARB_DELTA_YX_1920_1080;
+		ctx.coord.arb_delta_yy = DEWARP_ARB_DELTA_YY_1920_1080;
 	} else if (mode == 3) {
-		ctx.coord.arb_start_x = 0x50d4;
-		ctx.coord.arb_start_y = 0x2d64;
-		ctx.coord.arb_delta_xx = 0x0e;
-		ctx.coord.arb_delta_xy = 0xfa;
-		ctx.coord.arb_delta_yx = 0xfc;
-		ctx.coord.arb_delta_yy = 0x12;
+		ctx.coord.arb_start_x = DEWARP_ARB_START_X_3840_2160;
+		ctx.coord.arb_start_y = DEWARP_ARB_START_Y_3840_2160;
+		ctx.coord.arb_delta_xx = DEWARP_ARB_DELTA_XX_3840_2160;
+		ctx.coord.arb_delta_xy = DEWARP_ARB_DELTA_XY_3840_2160;
+		ctx.coord.arb_delta_yx = DEWARP_ARB_DELTA_YX_3840_2160;
+		ctx.coord.arb_delta_yy = DEWARP_ARB_DELTA_YY_3840_2160;
 	}
 
 	gettimeofday(&tv1, NULL);

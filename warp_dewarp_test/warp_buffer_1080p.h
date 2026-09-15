@@ -1,5 +1,38 @@
+/*****************************************************************************************/
+/*                              (C) COPYRIGHT 2026                                       */
+/*                                Socionext Europe GmbH                                  */
+/*                    Graphics Competence Center, Neuried, Germany                       */
+/*                        SPDX-License-Identifier: BSD-3-Clause                          */
+/*                                 ALL RIGHTS RESERVED                                   */
+/*****************************************************************************************/
+/*                                                                                       */
+/* Redistribution and use in source and binary forms, with or without                    */
+/* modification, are permitted provided that the conditions of the BSD-3-Clause          */
+/* License are met and the product includes other Socionext IP.                          */
+/*                                                                                       */
+/* THIS FILE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"               */
+/* AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE             */
+/* IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE        */
+/* DISCLAIMED. IN NO EVENT SHALL TO THE MAXIMUM EXTENT PERMITTED BY APPLICABLE LAW       */
+/* THE COPYRIGHT HOLDER OR CONTRIBUTORS SHALL NOT BE LIABLE                              */
+/* FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL            */
+/* DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR            */
+/* SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER            */
+/* CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,         */
+/* OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE         */
+/* OF THIS DATA, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.                      */
+/*                                                                                       */
+/*****************************************************************************************/
+
 #ifndef _WARP_BUFFER_1080P_H_
 #define _WARP_BUFFER_1080P_H_
+
+#define WARP_ARB_START_X_1920_1080   0x1fb58f
+#define WARP_ARB_START_Y_1920_1080   0x1fd5ec
+#define WARP_ARB_DELTA_XX_1920_1080  0x22
+#define WARP_ARB_DELTA_XY_1920_1080  0xf6
+#define WARP_ARB_DELTA_YX_1920_1080  0xf6
+#define WARP_ARB_DELTA_YY_1920_1080  0x2e
 
 uint8_t warp_coord_absolute_1920_1080[] = {
 	0x00, 0x00, 0x11, 0x0f, 0xf0, 0x10, 0xf1, 0x1f, 0x00, 0xf1, 0x1f, 0x00, 0x00, 0x01, 0xff, 0x10, 0x01, 0x0f, 0x01, 0x0f, 0x00, 0x01, 0x1f, 0xf1, 0x0f, 0x00, 0x01, 0x1f, 0xf1, 0x0f, 0x11, 0xff, 
