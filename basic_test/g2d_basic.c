@@ -22,6 +22,8 @@
 
 #define TEST_WIDTH 1920
 #define TEST_HEIGHT 1080
+#define MAX_TEST_DIM 3840
+
 #define SIZE_1K 1024
 #define SIZE_1M (1024 * 1024)
 
@@ -79,6 +81,7 @@ int main(int argc, char *argv[]) {
   struct timeval tv1, tv2;
   int g2d_feature_available = 0;
   int test_width = 0, test_height = 0;
+  int buf_size;
   void *handle = NULL;
   struct g2d_surface src, dst;
   struct g2d_buf *s_buf, *d_buf;
@@ -96,11 +99,6 @@ int main(int argc, char *argv[]) {
     g2d_close(handle);
   }
 
-  if (g2d_open(&handle)) {
-    printf("g2d_open fail.\n");
-    return -ENOTTY;
-  }
-
   while (1) {
     int optionIndex;
     int ic = getopt_long(argc, argv, "hvs:f:t:1", longOptions, &optionIndex);
@@ -111,8 +109,8 @@ int main(int argc, char *argv[]) {
     switch (ic) {
     case 'v':
     case 'h':
-      fprintf(stdout, "usage: %s -s widthxheight -f sourceformat-destformat -t loop_times",
-              argv[0]);
+      fprintf(stdout, "usage: %s -s widthxheight (max %dx%d) -f sourceformat-destformat -t loop_times",
+              argv[0], MAX_TEST_DIM, MAX_TEST_DIM);
       return 0;
       break;
 
@@ -121,7 +119,12 @@ int main(int argc, char *argv[]) {
         fprintf(stderr, "Invalid size '%s', must be \"w x h\"\n", optarg);
         return -EINVAL;
       }
-      printf("sourceformat-destformat: %s\n", optarg);
+      if (test_width > MAX_TEST_DIM || test_height > MAX_TEST_DIM) {
+        fprintf(stderr, "Size '%s' exceeds the %dx%d limit\n", optarg,
+                MAX_TEST_DIM, MAX_TEST_DIM);
+        return -EINVAL;
+      }
+      printf("size: %s\n", optarg);
       break;
 
     case 'f':
@@ -155,6 +158,11 @@ int main(int argc, char *argv[]) {
     }
   }
 
+  if (g2d_open(&handle)) {
+    printf("g2d_open fail.\n");
+    return -ENOTTY;
+  }
+
   if (0 >= test_width)
     test_width = TEST_WIDTH;
   if (0 >= test_height)
@@ -165,7 +173,10 @@ int main(int argc, char *argv[]) {
 
   printf("Width %d, Height %d\n", test_width, test_height);
 
+  buf_size = test_width * test_height * 4;
+
   printf("---------------- g2d_alloc stress test ---------------\n");
+
   for (i = 0; i < 128; i++) {
     s_buf = g2d_alloc(SIZE_1M * ((i % 4) + 1), 1);
     if (s_buf) {
@@ -181,8 +192,17 @@ int main(int argc, char *argv[]) {
     }
   }
 
-  s_buf = g2d_alloc(test_width * test_height * 4, 0);
-  d_buf = g2d_alloc(test_width * test_height * 4, 0);
+  s_buf = g2d_alloc(buf_size, 0);
+  d_buf = g2d_alloc(buf_size, 0);
+  if (!s_buf || !d_buf) {
+    printf("g2d_alloc fail for %d bytes\n", buf_size);
+    if (s_buf)
+      g2d_free(s_buf);
+    if (d_buf)
+      g2d_free(d_buf);
+    g2d_close(handle);
+    return -ENOMEM;
+  }
 
   src.format = srcFmt;
   dst.format = dstFmt;
@@ -218,8 +238,8 @@ int main(int argc, char *argv[]) {
     src.format = G2D_RGBA8888;
     dst.format = G2D_YUYV;
 
-    memset(s_buf->buf_vaddr, 0xcc, test_width * test_height * 4);
-    memset(d_buf->buf_vaddr, 0x0, test_width * test_height * 4);
+    memset(s_buf->buf_vaddr, 0xcc, buf_size);
+    memset(d_buf->buf_vaddr, 0x0, buf_size);
 
     gettimeofday(&tv1, NULL);
 
@@ -249,7 +269,7 @@ int main(int argc, char *argv[]) {
       }
     }
 
-    memset(d_buf->buf_vaddr, 0x0, test_width * test_height * 4);
+    memset(d_buf->buf_vaddr, 0x0, buf_size);
 
     g2d_blit(handle, &src, &dst);
 
@@ -400,8 +420,8 @@ int main(int argc, char *argv[]) {
   /* Expect the data in dst buffer to be changed only within the rectangle */
   for (int tests = 0; tests < test_loop; tests++) {
 
-    memset(s_buf->buf_vaddr, 0x55, test_width * test_height * 4);
-    memset(d_buf->buf_vaddr, 0xAA, test_width * test_height * 4);
+    memset(s_buf->buf_vaddr, 0x55, buf_size);
+    memset(d_buf->buf_vaddr, 0xAA, buf_size);
 
     src.right = dst.right = rand() % test_width;
     src.left = dst.left = rand() % dst.right;
@@ -1184,7 +1204,7 @@ int main(int argc, char *argv[]) {
   /****************************************** test g2d_clear
    * *********************************************************/
   // set garbage data in dst buffer
-  memset(d_buf->buf_vaddr, 0xcd, test_width * test_height * 4);
+  memset(d_buf->buf_vaddr, 0xcd, buf_size);
 
   dst.clrcolor = 0xffeeddcc;
 
@@ -1220,7 +1240,7 @@ int main(int argc, char *argv[]) {
   /* Test randon rectangle clear */
   // set garbage data in dst buffer
   for (int tests = 0; tests < test_loop; tests++) {
-    memset(d_buf->buf_vaddr, 0xcd, test_width * test_height * 4);
+    memset(d_buf->buf_vaddr, 0xcd, buf_size);
 
     dst.clrcolor = 0xffeeddcc;
     dst.right = rand() % test_width;
@@ -1273,7 +1293,7 @@ int main(int argc, char *argv[]) {
 
   // 1. 90 degree rotation test
   // set garbage data in dst buffer
-  memset(d_buf->buf_vaddr, 0xcd, test_width * test_height * 4);
+  memset(d_buf->buf_vaddr, 0xcd, buf_size);
 
   src.left = 0;
   src.top = 0;
@@ -1331,7 +1351,7 @@ int main(int argc, char *argv[]) {
 
   // 2. 180 degree rotation test
   // set garbage data in dst buffer
-  memset(d_buf->buf_vaddr, 0xcd, test_width * test_height * 4);
+  memset(d_buf->buf_vaddr, 0xcd, buf_size);
 
   src.left = 0;
   src.top = 0;
@@ -1387,7 +1407,7 @@ int main(int argc, char *argv[]) {
 
   // 3. 270 degree rotation test
   // set garbage data in dst buffer
-  memset(d_buf->buf_vaddr, 0xcd, test_width * test_height * 4);
+  memset(d_buf->buf_vaddr, 0xcd, buf_size);
 
   src.left = 0;
   src.top = 0;
@@ -1442,7 +1462,7 @@ int main(int argc, char *argv[]) {
 
   // 4. flip h test
   // set garbage data in dst buffer
-  memset(d_buf->buf_vaddr, 0xcd, test_width * test_height * 4);
+  memset(d_buf->buf_vaddr, 0xcd, buf_size);
 
   src.left = 0;
   src.top = 0;
@@ -1496,7 +1516,7 @@ int main(int argc, char *argv[]) {
 
   // 5. flip v test
   // set garbage data in dst buffer
-  memset(d_buf->buf_vaddr, 0xcd, test_width * test_height * 4);
+  memset(d_buf->buf_vaddr, 0xcd, buf_size);
 
   src.left = 0;
   src.top = 0;
@@ -1549,7 +1569,7 @@ int main(int argc, char *argv[]) {
   /* ------------------------------------------- */
   // 1. 90 degree rotation test
   // set garbage data in dst buffer
-  memset(d_buf->buf_vaddr, 0xcd, test_width * test_height * 4);
+  memset(d_buf->buf_vaddr, 0xcd, buf_size);
 
   src.left = 0;
   src.top = 0;
@@ -1847,17 +1867,17 @@ int main(int argc, char *argv[]) {
   /****************************************** test g2d_copy
    * *********************************************************/
   // set test data in src buffer
-  memset(s_buf->buf_vaddr, 0xab, test_width * test_height * 4);
+  memset(s_buf->buf_vaddr, 0xab, buf_size);
 
   // set garbage data in dst buffer
-  memset(d_buf->buf_vaddr, 0xcd, test_width * test_height * 4);
+  memset(d_buf->buf_vaddr, 0xcd, buf_size);
 
-  g2d_copy(handle, d_buf, s_buf, test_width * test_height * 4);
+  g2d_copy(handle, d_buf, s_buf, buf_size);
 
   g2d_finish(handle);
 
   if (memcmp(s_buf->buf_vaddr, d_buf->buf_vaddr,
-             test_width * test_height * 4)) {
+             buf_size)) {
     printf("g2d_copy: dst buffer is not copied from src buffer correctly !\n");
   }
 
@@ -1865,7 +1885,7 @@ int main(int argc, char *argv[]) {
   gettimeofday(&tv1, NULL);
 
   for (i = 0; i < test_loop; i++) {
-    g2d_copy(handle, d_buf, s_buf, test_width * test_height * 4);
+    g2d_copy(handle, d_buf, s_buf, buf_size);
   }
 
   g2d_finish(handle);
@@ -1880,7 +1900,7 @@ int main(int argc, char *argv[]) {
   gettimeofday(&tv1, NULL);
 
   for (i = 0; i < test_loop; i++) {
-    memcpy(d_buf->buf_vaddr, s_buf->buf_vaddr, test_width * test_height * 4);
+    memcpy(d_buf->buf_vaddr, s_buf->buf_vaddr, buf_size);
   }
 
   gettimeofday(&tv2, NULL);
@@ -1890,16 +1910,25 @@ int main(int argc, char *argv[]) {
   printf("cpu copy non-cacheable time %dus, %dfps, %dMpixel/s ........\n", diff,
          1000000 / diff, test_width * test_height / diff);
 
-  v_buf1 = malloc(test_width * test_height * 4);
-  v_buf2 = malloc(test_width * test_height * 4);
+  v_buf1 = malloc(buf_size);
+  v_buf2 = malloc(buf_size);
+  if (!v_buf1 || !v_buf2) {
+    printf("malloc fail for %d bytes\n", buf_size);
+    free(v_buf1);
+    free(v_buf2);
+    g2d_free(s_buf);
+    g2d_free(d_buf);
+    g2d_close(handle);
+    return -ENOMEM;
+  }
 
   // initialize source buffer
-  memset(v_buf1, 0, test_width * test_height * 4);
+  memset(v_buf1, 0, buf_size);
 
   gettimeofday(&tv1, NULL);
 
   for (i = 0; i < test_loop; i++) {
-    memcpy(v_buf2, v_buf1, test_width * test_height * 4);
+    memcpy(v_buf2, v_buf1, buf_size);
   }
 
   gettimeofday(&tv2, NULL);
@@ -1909,12 +1938,12 @@ int main(int argc, char *argv[]) {
   printf("cpu copy user cacheable time %dus, %dfps, %dMpixel/s ........\n",
          diff, 1000000 / diff, test_width * test_height / diff);
 
-  memset(v_buf1, 0, test_width * test_height * 4);
+  memset(v_buf1, 0, buf_size);
 
   gettimeofday(&tv1, NULL);
 
   for (i = 0; i < test_loop; i++) {
-    memcpy(d_buf->buf_vaddr, v_buf1, test_width * test_height * 4);
+    memcpy(d_buf->buf_vaddr, v_buf1, buf_size);
   }
 
   gettimeofday(&tv2, NULL);
@@ -1925,12 +1954,12 @@ int main(int argc, char *argv[]) {
          "%dMpixel/s ........\n",
          diff, 1000000 / diff, test_width * test_height / diff);
 
-  memset(s_buf->buf_vaddr, 0, test_width * test_height * 4);
+  memset(s_buf->buf_vaddr, 0, buf_size);
 
   gettimeofday(&tv1, NULL);
 
   for (i = 0; i < test_loop; i++) {
-    memcpy(v_buf2, s_buf->buf_vaddr, test_width * test_height * 4);
+    memcpy(v_buf2, s_buf->buf_vaddr, buf_size);
   }
 
   gettimeofday(&tv2, NULL);
@@ -1948,13 +1977,22 @@ int main(int argc, char *argv[]) {
   g2d_free(s_buf);
   g2d_free(d_buf);
 
-  s_buf = g2d_alloc(test_width * test_height * 4, 1);
-  d_buf = g2d_alloc(test_width * test_height * 4, 1);
+  s_buf = g2d_alloc(buf_size, 1);
+  d_buf = g2d_alloc(buf_size, 1);
+  if (!s_buf || !d_buf) {
+    printf("g2d_alloc fail for %d bytes\n", buf_size);
+    if (s_buf)
+      g2d_free(s_buf);
+    if (d_buf)
+      g2d_free(d_buf);
+    g2d_close(handle);
+    return -ENOMEM;
+  }
 
   gettimeofday(&tv1, NULL);
 
   for (i = 0; i < test_loop; i++) {
-    memcpy(d_buf->buf_vaddr, s_buf->buf_vaddr, test_width * test_height * 4);
+    memcpy(d_buf->buf_vaddr, s_buf->buf_vaddr, buf_size);
   }
 
   gettimeofday(&tv2, NULL);
@@ -1964,23 +2002,24 @@ int main(int argc, char *argv[]) {
   printf("cpu copy gpu cacheable time %dus, %dfps, %dMpixel/s ........\n", diff,
          1000000 / diff, test_width * test_height / diff);
 
+
   /****************************************** test g2d_cache_op
    * *********************************************************/
   // set test data in src buffer
-  memset(s_buf->buf_vaddr, 0xab, test_width * test_height * 4);
+  memset(s_buf->buf_vaddr, 0xab, buf_size);
 
   // set garbage data in dst buffer
-  memset(d_buf->buf_vaddr, 0xcd, test_width * test_height * 4);
+  memset(d_buf->buf_vaddr, 0xcd, buf_size);
 
   g2d_cache_op(s_buf, G2D_CACHE_FLUSH);
   g2d_cache_op(d_buf, G2D_CACHE_FLUSH);
 
-  g2d_copy(handle, d_buf, s_buf, test_width * test_height * 4);
+  g2d_copy(handle, d_buf, s_buf, buf_size);
 
   g2d_finish(handle);
 
   if (memcmp(s_buf->buf_vaddr, d_buf->buf_vaddr,
-             test_width * test_height * 4)) {
+             buf_size)) {
     printf("g2d_cache_op error, the comparision result is different !\n");
   }
 
@@ -1990,7 +2029,7 @@ int main(int argc, char *argv[]) {
     g2d_cache_op(s_buf, G2D_CACHE_CLEAN);
     g2d_cache_op(d_buf, G2D_CACHE_INVALIDATE);
 
-    g2d_copy(handle, d_buf, s_buf, test_width * test_height * 4);
+    g2d_copy(handle, d_buf, s_buf, buf_size);
 
     g2d_finish(handle);
   }
@@ -2015,8 +2054,17 @@ int main(int argc, char *argv[]) {
     return 0;
   }
 
-  s_buf = g2d_alloc(test_width * test_height * 4, 0);
-  d_buf = g2d_alloc(test_width * test_height * 4, 0);
+  s_buf = g2d_alloc(buf_size, 0);
+  d_buf = g2d_alloc(buf_size, 0);
+  if (!s_buf || !d_buf) {
+    printf("g2d_alloc fail for %d bytes\n", buf_size);
+    if (s_buf)
+      g2d_free(s_buf);
+    if (d_buf)
+      g2d_free(d_buf);
+    g2d_close(handle);
+    return -ENOMEM;
+  }
 
   src.planes[0] = s_buf->buf_paddr;
   src.left = 0;
@@ -2043,7 +2091,7 @@ int main(int argc, char *argv[]) {
   printf("---------------- g2d performance with vg core ----------------\n");
 
   // set garbage data in dst buffer
-  memset(d_buf->buf_vaddr, 0xcd, test_width * test_height * 4);
+  memset(d_buf->buf_vaddr, 0xcd, buf_size);
 
   dst.clrcolor = 0xffeeddcc;
 
@@ -2091,24 +2139,24 @@ int main(int argc, char *argv[]) {
          1000000 / diff, test_width * test_height / diff);
 
   // set test data in src buffer
-  memset(s_buf->buf_vaddr, 0xab, test_width * test_height * 4);
+  memset(s_buf->buf_vaddr, 0xab, buf_size);
 
   // set garbage data in dst buffer
-  memset(d_buf->buf_vaddr, 0xcd, test_width * test_height * 4);
+  memset(d_buf->buf_vaddr, 0xcd, buf_size);
 
-  g2d_copy(handle, d_buf, s_buf, test_width * test_height * 4);
+  g2d_copy(handle, d_buf, s_buf, buf_size);
 
   g2d_finish(handle);
 
   if (memcmp(s_buf->buf_vaddr, d_buf->buf_vaddr,
-             test_width * test_height * 4)) {
+             buf_size)) {
     printf("g2d_copy: dst buffer is not copied from src buffer correctly !\n");
   }
 
   gettimeofday(&tv1, NULL);
 
   for (i = 0; i < test_loop; i++) {
-    g2d_copy(handle, d_buf, s_buf, test_width * test_height * 4);
+    g2d_copy(handle, d_buf, s_buf, buf_size);
   }
 
   g2d_finish(handle);
