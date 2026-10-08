@@ -26,6 +26,8 @@
 
 #define TEST_WIDTH 1920
 #define TEST_HEIGHT 1080
+#define MAX_TEST_DIM 3840
+
 #define TEST_LOOP 16
 #define SIZE_1K 1024
 #define SIZE_1M (1024 * 1024)
@@ -83,6 +85,7 @@ int main(int argc, char *argv[]) {
   struct timeval tv1, tv2;
   int g2d_feature_available = 0;
   int test_width = 0, test_height = 0;
+  int buf_size;
   void *handle = NULL;
   struct g2d_surface src, dst;
   struct g2d_buf *s_buf, *d_buf;
@@ -90,11 +93,6 @@ int main(int argc, char *argv[]) {
   int srcFmt = G2D_RGBA8888;
   int dstFmt = G2D_RGBA8888;
   struct g2d_surfaceEx srcEx, dstEx;
-
-  if (g2d_open(&handle)) {
-    printf("g2d_open fail.\n");
-    return -ENOTTY;
-  }
 
   while (1) {
     int optionIndex;
@@ -106,8 +104,8 @@ int main(int argc, char *argv[]) {
     switch (ic) {
     case 'v':
     case 'h':
-      fprintf(stdout, "usage: %s -s widthxheight -f sourceformat-destformat",
-              argv[0]);
+      fprintf(stdout, "usage: %s -s widthxheight (max %dx%d) -f sourceformat-destformat",
+              argv[0], MAX_TEST_DIM, MAX_TEST_DIM);
       return 0;
       break;
 
@@ -116,7 +114,12 @@ int main(int argc, char *argv[]) {
         fprintf(stderr, "Invalid size '%s', must be \"w x h\"\n", optarg);
         return -EINVAL;
       }
-      printf("sourceformat-destformat: %s\n", optarg);
+      if (test_width > MAX_TEST_DIM || test_height > MAX_TEST_DIM) {
+        fprintf(stderr, "Size '%s' exceeds the %dx%d limit\n", optarg,
+                MAX_TEST_DIM, MAX_TEST_DIM);
+        return -EINVAL;
+      }
+      printf("size: %s\n", optarg);
       break;
 
     case 'f':
@@ -143,6 +146,11 @@ int main(int argc, char *argv[]) {
     }
   }
 
+  if (g2d_open(&handle)) {
+    printf("g2d_open fail.\n");
+    return -ENOTTY;
+  }
+
   if (0 >= test_width)
     test_width = TEST_WIDTH;
   if (0 >= test_height)
@@ -153,8 +161,19 @@ int main(int argc, char *argv[]) {
 
   printf("Width %d, Height %d\n", test_width, test_height);
 
-  s_buf = g2d_alloc(test_width * test_height * 4, 0);
-  d_buf = g2d_alloc(test_width * test_height * 4, 0);
+  buf_size = test_width * test_height * 4;
+
+  s_buf = g2d_alloc(buf_size, 0);
+  d_buf = g2d_alloc(buf_size, 0);
+  if (!s_buf || !d_buf) {
+    printf("g2d_alloc fail for %d bytes\n", buf_size);
+    if (s_buf)
+      g2d_free(s_buf);
+    if (d_buf)
+      g2d_free(d_buf);
+    g2d_close(handle);
+    return -ENOMEM;
+  }
 
   src.format = srcFmt;
   dst.format = dstFmt;
