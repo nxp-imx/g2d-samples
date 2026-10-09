@@ -193,31 +193,16 @@ int main(int argc, char **argv) {
         fprintf(stderr, "Invalid size '%s', must be w x h\n", optarg);
         return -EINVAL;
       }
-      if (srcWidth == 0 || srcHeight == 0) {
-        fprintf(stderr, "Invalid size %ux%u, w and h may not be zero\n",
-                srcWidth, srcHeight);
-        return -EINVAL;
-      }
       break;
     case 'd':
       if (0 != parseWidthHeight(optarg, &dstWidth, &dstHeight)) {
         fprintf(stderr, "Invalid size '%s', must be w x h\n", optarg);
         return -EINVAL;
       }
-      if (dstWidth == 0 || dstHeight == 0) {
-        fprintf(stderr, "Invalid size %ux%u, w and h may not be zero\n",
-                dstWidth, dstHeight);
-        return -EINVAL;
-      }
       break;
     case 'w':
       if (0 != parseWidthHeight(optarg, &srcStride, &dstStride)) {
         fprintf(stderr, "Invalid size '%s', must be w x h\n", optarg);
-        return -EINVAL;
-      }
-      if (srcStride == 0 || dstStride == 0) {
-        fprintf(stderr, "Invalid size %ux%u, w and h may not be zero\n",
-                srcStride, dstStride);
         return -EINVAL;
       }
       break;
@@ -262,6 +247,7 @@ int main(int argc, char **argv) {
   fpout = fopen(outFile, "wb");
   if (!fpout) {
     printf("FAILED to open dest file %s\n", outFile);
+    fclose(fpin);
     return -EACCES;
   }
   printf("\nOpening source file %s OK, dest file %s OK\n", inFile, outFile);
@@ -286,30 +272,31 @@ int main(int argc, char **argv) {
 
   ret = OpenG2D();
   if (0 != ret) {
+    fclose(fpout);
+    fclose(fpin);
     return ret;
   }
 
   if (G2D_RGBA8888 == srcFmt) {
-    ret |= CreateG2DBuffer(&srcBuf, srcWidth * srcHeight * 4);
+    ret |= CreateG2DBuffer(&srcBuf, srcStride * srcHeight * 4);
     if (0 != ret)
       goto err_free_bufs;
 
-    size_r = fread(srcBuf->buf_vaddr, 1, srcWidth * srcHeight * 4, fpin);
+    size_r = fread(srcBuf->buf_vaddr, 1, srcStride * srcHeight * 4, fpin);
   } else if (G2D_YUYV == srcFmt) {
-    ret |= CreateG2DBuffer(&srcYBuf, srcWidth * 2 * srcHeight);
+    ret |= CreateG2DBuffer(&srcYBuf, srcStride * 2 * srcHeight);
     if (0 != ret)
       goto err_free_bufs;
 
-    size_r = fread(srcYBuf->buf_vaddr, 1, srcWidth * 2 * srcHeight, fpin);
+    size_r = fread(srcYBuf->buf_vaddr, 1, srcStride * 2 * srcHeight, fpin);
   } else if (G2D_NV12 == srcFmt) {
     ret |= CreateG2DBuffer(&srcYBuf, srcStride * srcHeight);
     ret |= CreateG2DBuffer(&srcUBuf, srcStride * srcHeight / 2);
     if (0 != ret)
       goto err_free_bufs;
 
-    size_r = fread(srcYBuf->buf_vaddr, 1, srcWidth * srcHeight, fpin);
-    size_r = fread(srcUBuf->buf_vaddr, 1, srcWidth * srcHeight / 2, fpin);
-    fseek(fpin, srcStride * srcHeight, SEEK_SET);
+    size_r = fread(srcYBuf->buf_vaddr, 1, srcStride * srcHeight, fpin);
+    size_r = fread(srcUBuf->buf_vaddr, 1, srcStride * srcHeight / 2, fpin);
   } else if (G2D_I420 == srcFmt) {
     ret |= CreateG2DBuffer(&srcYBuf, srcStride * srcHeight);
     ret |= CreateG2DBuffer(&srcUBuf, srcStride * srcHeight / 4);
@@ -317,16 +304,15 @@ int main(int argc, char **argv) {
     if (0 != ret)
       goto err_free_bufs;
 
-    size_r = fread(srcYBuf->buf_vaddr, 1, srcWidth * srcHeight, fpin);
-    size_r = fread(srcUBuf->buf_vaddr, 1, srcWidth * srcHeight / 4, fpin);
-    size_r = fread(srcVBuf->buf_vaddr, 1, srcWidth * srcHeight / 4, fpin);
-    fseek(fpin, srcStride * srcHeight, SEEK_SET);
+    size_r = fread(srcYBuf->buf_vaddr, 1, srcStride * srcHeight, fpin);
+    size_r = fread(srcUBuf->buf_vaddr, 1, srcStride * srcHeight / 4, fpin);
+    size_r = fread(srcVBuf->buf_vaddr, 1, srcStride * srcHeight / 4, fpin);
   }
 
   if (G2D_RGBA8888 == dstFmt) {
-    ret |= CreateG2DBuffer(&dstBuf, dstWidth * dstHeight * 4);
+    ret |= CreateG2DBuffer(&dstBuf, dstStride * dstHeight * 4);
   } else if (G2D_YUYV == dstFmt) {
-    ret |= CreateG2DBuffer(&dstYBuf, dstWidth * 2 * dstHeight);
+    ret |= CreateG2DBuffer(&dstYBuf, dstStride * 2 * dstHeight);
   } else if (G2D_NV12 == dstFmt) {
     ret |= CreateG2DBuffer(&dstYBuf, dstStride * dstHeight);
     ret |= CreateG2DBuffer(&dstUBuf, dstStride * dstHeight / 2);
@@ -371,15 +357,11 @@ int main(int argc, char **argv) {
   if (G2D_RGBA8888 == src->format) {
     src->planes[0] = srcBuf->buf_paddr;
   } else if (G2D_YUYV == src->format) {
-    src->stride = srcStride;
-    printf("change yuyv stride to %d\n", src->stride);
     src->planes[0] = srcYBuf->buf_paddr;
   } else if (G2D_NV12 == src->format) {
-    src->stride = srcWidth;
     src->planes[0] = srcYBuf->buf_paddr;
     src->planes[1] = srcUBuf->buf_paddr;
   } else if (G2D_I420 == src->format) {
-    src->stride = srcWidth;
     src->planes[0] = srcYBuf->buf_paddr;
     src->planes[1] = srcUBuf->buf_paddr;
     src->planes[2] = srcVBuf->buf_paddr;
