@@ -31,6 +31,8 @@
 
 #define CACHEABLE 0
 
+#define MAX_DIM 3840
+
 #define Timespec_Double(t)                                                     \
   ((double)((t)->tv_sec) + (1.e-9 * (double)((t)->tv_nsec)))
 
@@ -91,10 +93,14 @@ static void usage() {
  */
 static int parseWidthHeight(const char *widthHeight, int *pWidth,
                             int *pHeight) {
-  char *end;
-
   if (2 != sscanf(widthHeight, "%dx%d", pWidth, pHeight)) {
     printf("widthxheight, both width and heigh are decimal\n");
+    return -EINVAL;
+  }
+
+  if (*pWidth <= 0 || *pHeight <= 0 ||
+      *pWidth > MAX_DIM || *pHeight > MAX_DIM) {
+    printf("width and height must be in the range 1..%d\n", MAX_DIM);
     return -EINVAL;
   }
 
@@ -284,39 +290,55 @@ int main(int argc, char **argv) {
   }
 
   if (G2D_RGBA8888 == srcFmt) {
-    CreateG2DBuffer(&srcBuf, srcWidth * srcHeight * 4);
+    ret |= CreateG2DBuffer(&srcBuf, srcWidth * srcHeight * 4);
+    if (0 != ret)
+      goto err_free_bufs;
+
     size_r = fread(srcBuf->buf_vaddr, 1, srcWidth * srcHeight * 4, fpin);
   } else if (G2D_YUYV == srcFmt) {
-    CreateG2DBuffer(&srcYBuf, srcWidth * 2 * srcHeight);
+    ret |= CreateG2DBuffer(&srcYBuf, srcWidth * 2 * srcHeight);
+    if (0 != ret)
+      goto err_free_bufs;
+
     size_r = fread(srcYBuf->buf_vaddr, 1, srcWidth * 2 * srcHeight, fpin);
   } else if (G2D_NV12 == srcFmt) {
-    CreateG2DBuffer(&srcYBuf, srcStride * srcHeight);
+    ret |= CreateG2DBuffer(&srcYBuf, srcStride * srcHeight);
+    ret |= CreateG2DBuffer(&srcUBuf, srcStride * srcHeight / 2);
+    if (0 != ret)
+      goto err_free_bufs;
+
     size_r = fread(srcYBuf->buf_vaddr, 1, srcWidth * srcHeight, fpin);
-    CreateG2DBuffer(&srcUBuf, srcStride * srcHeight / 2);
     size_r = fread(srcUBuf->buf_vaddr, 1, srcWidth * srcHeight / 2, fpin);
     fseek(fpin, srcStride * srcHeight, SEEK_SET);
   } else if (G2D_I420 == srcFmt) {
-    CreateG2DBuffer(&srcYBuf, srcStride * srcHeight);
+    ret |= CreateG2DBuffer(&srcYBuf, srcStride * srcHeight);
+    ret |= CreateG2DBuffer(&srcUBuf, srcStride * srcHeight / 4);
+    ret |= CreateG2DBuffer(&srcVBuf, srcStride * srcHeight / 4);
+    if (0 != ret)
+      goto err_free_bufs;
+
     size_r = fread(srcYBuf->buf_vaddr, 1, srcWidth * srcHeight, fpin);
-    CreateG2DBuffer(&srcUBuf, srcStride * srcHeight / 4);
     size_r = fread(srcUBuf->buf_vaddr, 1, srcWidth * srcHeight / 4, fpin);
-    CreateG2DBuffer(&srcVBuf, srcStride * srcHeight / 4);
     size_r = fread(srcVBuf->buf_vaddr, 1, srcWidth * srcHeight / 4, fpin);
     fseek(fpin, srcStride * srcHeight, SEEK_SET);
   }
 
   if (G2D_RGBA8888 == dstFmt) {
-    CreateG2DBuffer(&dstBuf, dstWidth * dstHeight * 4);
+    ret |= CreateG2DBuffer(&dstBuf, dstWidth * dstHeight * 4);
   } else if (G2D_YUYV == dstFmt) {
-    CreateG2DBuffer(&dstYBuf, dstWidth * 2 * dstHeight);
+    ret |= CreateG2DBuffer(&dstYBuf, dstWidth * 2 * dstHeight);
   } else if (G2D_NV12 == dstFmt) {
-    CreateG2DBuffer(&dstYBuf, dstStride * dstHeight);
-    CreateG2DBuffer(&dstUBuf, dstStride * dstHeight / 2);
+    ret |= CreateG2DBuffer(&dstYBuf, dstStride * dstHeight);
+    ret |= CreateG2DBuffer(&dstUBuf, dstStride * dstHeight / 2);
   } else if (G2D_I420 == dstFmt) {
-    CreateG2DBuffer(&dstYBuf, dstStride * dstHeight);
-    CreateG2DBuffer(&dstUBuf, dstStride * dstHeight / 4);
-    CreateG2DBuffer(&dstVBuf, dstStride * dstHeight / 4);
+    ret |= CreateG2DBuffer(&dstYBuf, dstStride * dstHeight);
+    ret |= CreateG2DBuffer(&dstUBuf, dstStride * dstHeight / 4);
+    ret |= CreateG2DBuffer(&dstVBuf, dstStride * dstHeight / 4);
   }
+
+  if (0 != ret)
+    goto err_free_bufs;
+
 
   printf("inFile=%s, src, wxh=%dx%d, stride=%d, srcFmt=%d\n", inFile, srcWidth,
          srcHeight, srcStride, srcFmt);
@@ -328,6 +350,11 @@ int main(int argc, char **argv) {
 
   srcEx = (struct g2d_surfaceEx *)malloc(sizeof(struct g2d_surfaceEx));
   dstEx = (struct g2d_surfaceEx *)malloc(sizeof(struct g2d_surfaceEx));
+  if (!srcEx || !dstEx) {
+    free(srcEx);
+    free(dstEx);
+    goto err_free_bufs;
+  }
   memset(srcEx, 0, sizeof(struct g2d_surfaceEx));
   memset(dstEx, 0, sizeof(struct g2d_surfaceEx));
 
@@ -436,6 +463,21 @@ int main(int argc, char **argv) {
   printf("OK\n\n");
 
   return 0;
+
+err_free_bufs:
+  ReleaseG2DBuffer(srcBuf);
+  ReleaseG2DBuffer(srcYBuf);
+  ReleaseG2DBuffer(srcUBuf);
+  ReleaseG2DBuffer(srcVBuf);
+  ReleaseG2DBuffer(dstBuf);
+  ReleaseG2DBuffer(dstYBuf);
+  ReleaseG2DBuffer(dstUBuf);
+  ReleaseG2DBuffer(dstVBuf);
+  CloseG2D();
+  fclose(fpout);
+  fclose(fpin);
+
+  return ret;
 }
 
 int OpenG2D(void) {
