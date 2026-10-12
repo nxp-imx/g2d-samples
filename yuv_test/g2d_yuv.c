@@ -261,6 +261,14 @@ int main(int argc, char **argv) {
   if (0 == dstStride)
     dstStride = dstWidth;
 
+  if (srcWidth > srcStride || dstWidth > dstStride) {
+    printf("width %dx%d may not exceed stride %dx%d\n", srcWidth, dstWidth,
+           srcStride, dstStride);
+    fclose(fpout);
+    fclose(fpin);
+    return -EINVAL;
+  }
+
   struct g2d_buf *srcBuf = NULL;
   struct g2d_buf *srcYBuf = NULL;
   struct g2d_buf *srcUBuf = NULL;
