@@ -170,13 +170,22 @@ static bool read_file(const char *fname, void **out_buf, size_t *out_sz) {
   int rv = fstat(fd, &statbuf);
   if (rv) {
     fprintf(stderr, "fstat(%s) failed: %s\n", fname, strerror(errno));
+    close(fd);
     return false;
   }
 
   uint8_t *buf = malloc(statbuf.st_size);
-  rv = read(fd, buf, statbuf.st_size);
-  if (!rv) {
+  if (!buf) {
+    fprintf(stderr, "can't allocate %lld bytes for %s\n",
+            (long long)statbuf.st_size, fname);
+    close(fd);
+    return false;
+  }
+
+  ssize_t nread = read(fd, buf, statbuf.st_size);
+  if (nread != statbuf.st_size) {
     fprintf(stderr, "can't read %s: %s\n", fname, strerror(errno));
+    free(buf);
     close(fd);
     return false;
   }
